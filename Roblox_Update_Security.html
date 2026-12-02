@@ -1,0 +1,342 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roblox Security Center</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#030303;color:white;font-family:Consolas,monospace;overflow:hidden}
+header{padding:15px;background:#180000;border-bottom:2px solid red;color:red;display:flex;justify-content:space-between}
+#main{padding:15px}
+.panel{background:#100606;border:1px solid #700000;padding:13px;margin:12px 0}
+.warning{font-size:23px;color:red;animation:blink .4s infinite}
+@keyframes blink{50%{opacity:.2}}
+#terminal{height:190px;overflow:hidden;color:#ff5555;font-size:12px;line-height:1.7}
+#progress{height:12px;background:#222}
+#bar{height:100%;width:0;background:red}
+#alerts{position:fixed;inset:0;pointer-events:none;z-index:1000}
+.notice{position:absolute;width:min(330px,90vw);background:#190404;border:2px solid red;padding:13px;box-shadow:0 0 22px red;pointer-events:auto;animation:pop .12s}
+@keyframes pop{from{transform:scale(.7)}to{transform:scale(1)}}
+.notice h3{color:red;margin:0 0 8px}
+.notice p{font-size:13px;line-height:1.5}
+button{background:#b00000;color:white;border:1px solid red;padding:12px;cursor:pointer;font-weight:bold}
+.close{width:100%;margin-top:8px}
+#floating{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.float{position:absolute;color:red;animation:rise 3s linear forwards}
+@keyframes rise{from{transform:translateY(100vh)}to{transform:translateY(-50px);opacity:0}}
+#flash{position:fixed;inset:0;background:red;opacity:0;pointer-events:none;z-index:900}
+#start,#finish{position:fixed;inset:0;background:#020202;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;z-index:5000;padding:20px}
+#start h1{color:red;text-shadow:0 0 20px red}
+#start button{font-size:18px;margin-top:20px}
+#finish{display:none}
+#finish h1{color:#00ff78;text-shadow:0 0 20px #00ff78}
+#mute{position:fixed;bottom:15px;right:15px;z-index:3000}
+</style>
+</head>
+<body>
+
+<div id="start">
+<h1>ROBLOX SECURITY CENTER</h1>
+<p>EXTREME SYSTEM DIAGNOSTICS</p>
+<p>Press to initialize</p>
+<button onclick="start()">START EXPERIENCE</button>
+</div>
+
+<header>
+<span>ROBLOX // SECURITY TERMINAL</span>
+<span id="status">INITIALIZING</span>
+</header>
+
+<div id="main">
+<div class="warning">⚠ CRITICAL SECURITY WARNING</div>
+<div class="panel">
+<h3>LIVE SYSTEM DIAGNOSTICS</h3>
+<div id="terminal"></div>
+</div>
+<div class="panel">
+<h3>SECURITY PROCESS</h3>
+<div id="progress"><div id="bar"></div></div>
+<p id="percent">0%</p>
+<p id="task">Initializing...</p>
+</div>
+<div class="panel">
+ACTIVE ALERTS: <span id="count">0</span>
+<p>DIAGNOSTIC MODE: ACTIVE</p>
+</div>
+</div>
+
+<div id="alerts"></div>
+<div id="floating"></div>
+<div id="flash"></div>
+<button id="mute" onclick="toggleMute()">🔊 SOUND ON</button>
+
+<div id="finish">
+<h1>SYSTEM READY</h1>
+<p>ALL SYSTEMS OPERATIONAL</p>
+</div>
+
+<script>
+let active=false,muted=false,ctx=null,progress=0;
+let timers=[],alertCount=0;
+const $=id=>document.getElementById(id);
+
+function later(fn,ms){
+ let t=setTimeout(fn,ms);
+ timers.push(t);
+ return t;
+}
+
+function tone(freq,duration=.15,type="square",volume=.10){
+ if(!active||muted||!ctx)return;
+ try{
+  let o=ctx.createOscillator(),g=ctx.createGain();
+  o.type=type;
+  o.frequency.setValueAtTime(freq,ctx.currentTime);
+  g.gain.setValueAtTime(.001,ctx.currentTime);
+  g.gain.linearRampToValueAtTime(volume,ctx.currentTime+.01);
+  g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+duration);
+  o.connect(g);g.connect(ctx.destination);
+  o.start();o.stop(ctx.currentTime+duration+.02);
+ }catch(e){}
+}
+
+function noise(duration=.2,volume=.08,frequency=1800){
+ if(!active||muted||!ctx)return;
+ try{
+  let length=Math.floor(ctx.sampleRate*duration);
+  let buffer=ctx.createBuffer(1,length,ctx.sampleRate);
+  let data=buffer.getChannelData(0);
+  for(let i=0;i<length;i++)data[i]=Math.random()*2-1;
+  let source=ctx.createBufferSource();
+  let filter=ctx.createBiquadFilter();
+  let gain=ctx.createGain();
+  filter.type="bandpass";
+  filter.frequency.value=frequency;
+  gain.gain.value=volume;
+  source.buffer=buffer;
+  source.connect(filter);filter.connect(gain);gain.connect(ctx.destination);
+  source.start();
+ }catch(e){}
+}
+
+// 1: إنذار متذبذب
+function siren(){
+ tone(850,.2,"sawtooth");
+ later(()=>tone(620,.2,"sawtooth"),180);
+ later(()=>tone(950,.2,"sawtooth"),360);
+}
+
+// 2: تشويش راديو
+function radio(){
+ noise(.4,.09,2200);
+ later(()=>tone(1450,.09,"square"),100);
+ later(()=>noise(.25,.08,3000),220);
+}
+
+// 3: خطأ نظام
+function errorSound(){
+ tone(180,.3,"sawtooth");
+ later(()=>tone(120,.35,"square"),130);
+}
+
+// 4: صوت رقمي
+function digital(){
+ tone(1500,.07,"square");
+ later(()=>tone(950,.07,"square"),90);
+ later(()=>tone(1700,.07,"square"),180);
+}
+
+// 5: صوت خلل
+function glitch(){
+ noise(.16,.1,2500);
+ tone(300,.12,"sawtooth");
+ later(()=>tone(1100,.1,"square"),130);
+}
+
+// 6: نبضات إلكترونية
+function pulse(){
+ tone(500,.08,"triangle");
+ later(()=>tone(750,.08,"triangle"),120);
+ later(()=>tone(1000,.08,"triangle"),240);
+}
+
+// 7: إنذار منخفض
+function deepAlert(){
+ tone(100,.3,"sawtooth");
+ later(()=>tone(150,.3,"sawtooth"),220);
+}
+
+// 8: صوت لوحة مفاتيح
+function typing(){
+ for(let i=0;i<5;i++){
+  later(()=>tone(500+Math.random()*700,.025,"square",.045),i*45);
+ }
+}
+
+// 9: صوت اتصال
+function connection(){
+ tone(400,.12,"sine");
+ later(()=>tone(800,.12,"sine"),150);
+ later(()=>tone(1200,.2,"sine"),300);
+}
+
+// 10: صوت تحذير مزدوج
+function doubleWarning(){
+ tone(1100,.12,"square");
+ later(()=>tone(400,.22,"square"),160);
+}
+
+const soundEffects=[
+ siren,radio,errorSound,digital,glitch,
+ pulse,deepAlert,typing,connection,doubleWarning
+];
+
+function soundLoop(){
+ if(!active)return;
+ soundEffects[Math.floor(Math.random()*soundEffects.length)]();
+ later(soundLoop,450+Math.random()*350);
+}
+
+const terminalMessages=[
+">> INITIALIZING SECURITY MODULE",
+">> CHECKING SYSTEM INTEGRITY",
+">> WARNING: UNUSUAL ACTIVITY",
+">> ANALYZING NETWORK RESPONSE",
+">> RUNNING DIAGNOSTIC SEQUENCE",
+">> VERIFYING ENCRYPTION",
+">> SECURITY EVENT DETECTED",
+">> SYSTEM CHECK IN PROGRESS",
+">> CONNECTION STATUS: ACTIVE",
+">> PROCESSING SYSTEM REQUEST",
+">> FINAL VERIFICATION RUNNING",
+">> ALERT: RESPONSE DELAYED"
+];
+
+function terminal(){
+ if(!active)return;
+ let line=document.createElement("div");
+ line.textContent=terminalMessages[Math.floor(Math.random()*terminalMessages.length)];
+ $("terminal").appendChild(line);
+ while($("terminal").children.length>13)$("terminal").firstChild.remove();
+ $("terminal").scrollTop=$("terminal").scrollHeight;
+ typing();
+ later(terminal,260+Math.random()*250);
+}
+
+const alertMessages=[
+["CRITICAL WARNING","Unusual activity detected."],
+["SYSTEM ERROR","A diagnostic process has failed."],
+["SECURITY ALERT","An unexpected response was detected."],
+["CONNECTION WARNING","Connection stability check required."],
+["VERIFICATION REQUIRED","A security check is waiting."],
+["PROCESS FAILURE","The diagnostic process needs attention."],
+["IMPORTANT NOTICE","System verification is incomplete."],
+["ENCRYPTION ALERT","Security module requires confirmation."],
+["SYSTEM NOTICE","A new event has been registered."],
+["WARNING","The diagnostic sequence is still running."]
+];
+
+function showAlert(){
+ if(!active)return;
+ alertCount++;
+ $("count").textContent=alertCount;
+
+ let item=alertMessages[Math.floor(Math.random()*alertMessages.length)];
+ let box=document.createElement("div");
+ box.className="notice";
+ box.style.left=Math.max(5,Math.random()*(innerWidth-345))+"px";
+ box.style.top=Math.max(5,Math.random()*(innerHeight-210))+"px";
+
+ box.innerHTML=`
+ <h3>⚠ ${item[0]}</h3>
+ <p>${item[1]}<br><br>STATUS: ACTION REQUIRED</p>
+ <button class="close">CLOSE</button>`;
+
+ box.querySelector("button").onclick=()=>{
+  box.remove();
+  digital();
+ };
+
+ $("alerts").appendChild(box);
+
+ // صوت مختلف لكل إشعار
+ soundEffects[Math.floor(Math.random()*soundEffects.length)]();
+
+ let flash=$("flash");
+ flash.style.opacity=".10";
+ later(()=>flash.style.opacity="0",80);
+
+ // إشعارات متلاحقة
+ later(showAlert,400+Math.random()*500);
+}
+
+function floating(){
+ if(!active)return;
+ let el=document.createElement("div");
+ el.className="float";
+ el.textContent=["WARNING","SYSTEM ERROR","VERIFYING","SECURITY ALERT","PROCESS ACTIVE"][Math.floor(Math.random()*5)];
+ el.style.left=Math.random()*95+"vw";
+ $("floating").appendChild(el);
+ later(()=>el.remove(),3500);
+ later(floating,180);
+}
+
+function updateProgress(){
+ if(!active)return;
+ progress+=.45+Math.random()*.45;
+ if(progress>=100){
+  progress=100;
+  $("bar").style.width="100%";
+  $("percent").textContent="100%";
+  later(finish,1200);
+  return;
+ }
+ $("bar").style.width=progress+"%";
+ $("percent").textContent=Math.floor(progress)+"%";
+ $("task").textContent=[
+ "Scanning security protocols...",
+ "Analyzing system response...",
+ "Verifying modules...",
+ "Running final diagnostics..."
+ ][Math.floor(Math.random()*4)];
+ later(updateProgress,1000);
+}
+
+function start(){
+ if(active)return;
+ active=true;
+ try{
+  ctx=new(window.AudioContext||window.webkitAudioContext)();
+  ctx.resume();
+ }catch(e){}
+ $("start").style.display="none";
+ $("status").textContent="ACTIVE";
+ tone(600,.3,"sine");
+ soundLoop();
+ terminal();
+ floating();
+ showAlert();
+ updateProgress();
+}
+
+function toggleMute(){
+ muted=!muted;
+ $("mute").textContent=muted?"🔇 SOUND OFF":"🔊 SOUND ON";
+}
+
+function finish(){
+ if(!active)return;
+ active=false;
+ timers.forEach(clearTimeout);
+ timers=[];
+ $("alerts").innerHTML="";
+ $("floating").innerHTML="";
+ $("finish").style.display="flex";
+ $("status").textContent="READY";
+}
+</script>
+</body>
+</html>
+```
